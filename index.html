@@ -1,0 +1,1699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SonicLab — Professional Audio Diagnostic Tool</title>
+<!-- Google Fonts: Oxanium (sci-fi display) + JetBrains Mono (data readouts) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   CSS VARIABLES — Design Tokens
+   ============================================================ */
+:root {
+  --bg-deep:       #02020d;
+  --bg-primary:    #04040f;
+  --bg-card:       rgba(6, 10, 30, 0.75);
+  --bg-card2:      rgba(4, 8, 24, 0.85);
+
+  --neon-blue:     #00c8ff;
+  --neon-purple:   #b800ff;
+  --neon-cyan:     #00ffd0;
+  --neon-pink:     #ff006e;
+  --neon-red:      #ff1a3c;
+  --neon-amber:    #ffa500;
+
+  --text-bright:   #e2f4ff;
+  --text-mid:      #7aa0c0;
+  --text-dim:      #2d4a60;
+
+  --border-glow:   rgba(0, 200, 255, 0.14);
+  --border-active: rgba(0, 200, 255, 0.45);
+
+  --glow-blue:     0 0 18px rgba(0,200,255,0.35), 0 0 40px rgba(0,200,255,0.12);
+  --glow-purple:   0 0 18px rgba(184,0,255,0.35), 0 0 40px rgba(184,0,255,0.12);
+  --glow-cyan:     0 0 18px rgba(0,255,208,0.35);
+  --glow-red:      0 0 20px rgba(255,26,60,0.55), 0 0 50px rgba(255,26,60,0.25);
+
+  --radius-sm:  8px;
+  --radius-md:  14px;
+  --radius-lg:  22px;
+  --ease:       cubic-bezier(0.4, 0, 0.2, 1);
+  --t-fast:     0.15s;
+  --t-med:      0.25s;
+  --t-slow:     0.5s;
+
+  --font-ui:    'Oxanium', 'Segoe UI', system-ui, sans-serif;
+  --font-mono:  'JetBrains Mono', 'Courier New', monospace;
+}
+
+/* ============================================================
+   RESET & BASE
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg-deep);
+  color: var(--text-bright);
+  font-family: var(--font-ui);
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button { cursor: pointer; border: none; outline: none; font-family: inherit; }
+input  { outline: none; font-family: var(--font-mono); }
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
+
+/* ============================================================
+   LOADING SCREEN
+   ============================================================ */
+#loader {
+  position: fixed; inset: 0; z-index: 999;
+  background: var(--bg-deep);
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column;
+  transition: opacity 0.6s var(--ease), visibility 0.6s;
+}
+#loader.fade-out { opacity: 0; visibility: hidden; }
+
+.loader-glyph {
+  font-size: 56px; color: var(--neon-blue);
+  animation: loaderPulse 1.2s ease-in-out infinite;
+  filter: drop-shadow(0 0 20px var(--neon-blue));
+  margin-bottom: 20px;
+}
+@keyframes loaderPulse {
+  0%,100% { transform: scale(1);   opacity: 1; }
+  50%      { transform: scale(1.12); opacity: 0.6; }
+}
+
+.loader-title { font-size: 32px; font-weight: 800; letter-spacing: 0.12em; color: var(--text-bright); }
+.loader-sub   { font-size: 11px; letter-spacing: 0.3em; color: var(--text-mid); margin-top: 6px; text-transform: uppercase; }
+.loader-step  { font-size: 10px; letter-spacing: 0.2em; color: var(--neon-blue); margin-top: 24px; text-transform: uppercase; }
+
+.loader-track {
+  width: 260px; height: 3px;
+  background: rgba(0,200,255,0.12);
+  border-radius: 99px; margin-top: 10px; overflow: hidden;
+}
+.loader-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--neon-blue), var(--neon-purple));
+  border-radius: 99px;
+  box-shadow: 0 0 12px var(--neon-blue);
+  transition: width 0.4s var(--ease);
+}
+
+/* ============================================================
+   ANIMATED BACKGROUND
+   ============================================================ */
+.bg-grid {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(0,200,255,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,200,255,0.025) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+.bg-orbs {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  overflow: hidden;
+}
+.bg-orb {
+  position: absolute; border-radius: 50%;
+  filter: blur(80px); opacity: 0.07;
+  animation: orbFloat 18s ease-in-out infinite alternate;
+}
+.bg-orb:nth-child(1) { width: 500px; height: 500px; background: var(--neon-blue);   top: -150px; left: -100px; animation-delay: 0s; }
+.bg-orb:nth-child(2) { width: 400px; height: 400px; background: var(--neon-purple); bottom: -120px; right: -80px; animation-delay: -6s; }
+.bg-orb:nth-child(3) { width: 300px; height: 300px; background: var(--neon-cyan);   top: 40%;  left: 50%; animation-delay: -12s; }
+@keyframes orbFloat {
+  0%   { transform: translate(0, 0)   scale(1); }
+  100% { transform: translate(40px, 30px) scale(1.08); }
+}
+
+/* ============================================================
+   APP SHELL
+   ============================================================ */
+#app { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
+.hidden { display: none !important; }
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 28px;
+  border-bottom: 1px solid var(--border-glow);
+  background: rgba(4, 4, 18, 0.8);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  position: sticky; top: 0; z-index: 10;
+}
+
+.brand { display: flex; align-items: center; gap: 14px; }
+.brand-icon {
+  width: 42px; height: 42px;
+  background: linear-gradient(135deg, var(--neon-blue), var(--neon-purple));
+  border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  box-shadow: var(--glow-blue);
+  flex-shrink: 0;
+}
+.brand-name { font-size: 22px; font-weight: 800; letter-spacing: 0.08em; color: var(--text-bright); }
+.brand-tagline { font-size: 9px; letter-spacing: 0.25em; color: var(--text-mid); text-transform: uppercase; margin-top: 2px; }
+
+.header-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Status badge */
+.status-badge {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border-radius: 99px;
+  border: 1px solid var(--border-glow);
+  background: rgba(0,0,0,0.3);
+  font-size: 10px; letter-spacing: 0.2em; font-weight: 600;
+}
+.status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--text-dim);
+  transition: background 0.3s, box-shadow 0.3s;
+}
+.status-dot.active  { background: var(--neon-cyan); box-shadow: 0 0 8px var(--neon-cyan); animation: blink 1.5s ease infinite; }
+.status-dot.playing { background: var(--neon-blue); box-shadow: 0 0 8px var(--neon-blue); }
+.status-dot.warning { background: var(--neon-amber); box-shadow: 0 0 8px var(--neon-amber); }
+@keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+
+/* Channel pill */
+.channel-pill {
+  padding: 6px 14px; border-radius: 99px;
+  border: 1px solid rgba(184,0,255,0.3);
+  background: rgba(184,0,255,0.08);
+  font-size: 10px; letter-spacing: 0.25em; font-weight: 700;
+  color: var(--neon-purple);
+  transition: all var(--t-fast);
+}
+
+/* Latency chip */
+.latency-chip {
+  padding: 5px 12px; border-radius: 8px;
+  border: 1px solid rgba(0,255,208,0.2);
+  background: rgba(0,255,208,0.05);
+  font-family: var(--font-mono);
+  font-size: 11px; color: var(--neon-cyan);
+  min-width: 70px; text-align: center;
+}
+
+/* ============================================================
+   MAIN GRID
+   ============================================================ */
+.main-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 300px 1fr 320px;
+  gap: 16px;
+  padding: 20px 24px;
+  max-width: 1400px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* ============================================================
+   PANEL BASE (Glassmorphism)
+   ============================================================ */
+.panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-glow);
+  border-radius: var(--radius-lg);
+  padding: 22px 20px;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  display: flex; flex-direction: column; gap: 20px;
+  position: relative; overflow: hidden;
+  transition: border-color var(--t-med);
+}
+.panel::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(135deg, rgba(0,200,255,0.03) 0%, transparent 60%);
+  pointer-events: none;
+}
+.panel:hover { border-color: rgba(0,200,255,0.22); }
+
+.panel-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; letter-spacing: 0.25em; font-weight: 700;
+  text-transform: uppercase; color: var(--text-mid);
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(0,200,255,0.07);
+}
+.panel-title-icon { color: var(--neon-blue); font-size: 14px; }
+
+/* ============================================================
+   CONTROL GROUP (reusable layout)
+   ============================================================ */
+.cg { display: flex; flex-direction: column; gap: 8px; }
+.cg-label {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--text-mid); font-weight: 600;
+}
+.cg-value {
+  font-family: var(--font-mono); font-size: 12px;
+  color: var(--neon-cyan); font-weight: 500;
+}
+
+/* ============================================================
+   PLAY BUTTON
+   ============================================================ */
+.btn-play {
+  width: 100%; padding: 16px;
+  background: linear-gradient(135deg, rgba(0,200,255,0.15), rgba(184,0,255,0.12));
+  border: 1px solid rgba(0,200,255,0.35);
+  border-radius: var(--radius-md);
+  color: var(--text-bright);
+  font-family: var(--font-ui);
+  font-size: 14px; font-weight: 700; letter-spacing: 0.12em;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  transition: all var(--t-med) var(--ease);
+  position: relative; overflow: hidden;
+}
+.btn-play::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(0,200,255,0.1), rgba(184,0,255,0.1));
+  opacity: 0; transition: opacity var(--t-fast);
+}
+.btn-play:hover { border-color: var(--neon-blue); box-shadow: var(--glow-blue); transform: translateY(-1px); }
+.btn-play:hover::before { opacity: 1; }
+.btn-play:active { transform: translateY(1px); }
+.btn-play.playing {
+  background: linear-gradient(135deg, rgba(0,200,255,0.22), rgba(0,255,208,0.14));
+  border-color: var(--neon-cyan); color: var(--neon-cyan);
+  box-shadow: var(--glow-cyan);
+  animation: playGlow 2s ease infinite;
+}
+@keyframes playGlow {
+  0%,100% { box-shadow: var(--glow-cyan); }
+  50%      { box-shadow: 0 0 30px rgba(0,255,208,0.5), 0 0 60px rgba(0,255,208,0.15); }
+}
+.play-icon { font-size: 16px; }
+
+/* ============================================================
+   PANIC BUTTON
+   ============================================================ */
+.btn-panic {
+  width: 100%; padding: 14px;
+  background: rgba(255,26,60,0.1);
+  border: 2px solid rgba(255,26,60,0.5);
+  border-radius: var(--radius-md);
+  color: var(--neon-red);
+  font-family: var(--font-ui);
+  font-size: 13px; font-weight: 800; letter-spacing: 0.15em;
+  transition: all var(--t-fast) var(--ease);
+  text-transform: uppercase;
+}
+.btn-panic:hover {
+  background: rgba(255,26,60,0.18);
+  border-color: var(--neon-red);
+  box-shadow: var(--glow-red);
+  transform: scale(1.02);
+}
+.btn-panic:active { transform: scale(0.98); }
+
+/* ============================================================
+   VOLUME SLIDER
+   ============================================================ */
+.slider-wrap { position: relative; width: 100%; }
+input[type=range].slider {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 6px;
+  background: rgba(0,200,255,0.1);
+  border-radius: 99px; cursor: pointer;
+  border: 1px solid rgba(0,200,255,0.12);
+}
+input[type=range].slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--neon-blue);
+  box-shadow: 0 0 10px var(--neon-blue), 0 0 20px rgba(0,200,255,0.4);
+  cursor: pointer; transition: transform var(--t-fast);
+}
+input[type=range].slider::-webkit-slider-thumb:hover { transform: scale(1.2); }
+input[type=range].slider::-moz-range-thumb {
+  width: 18px; height: 18px; border-radius: 50%; border: none;
+  background: var(--neon-blue);
+  box-shadow: 0 0 10px var(--neon-blue);
+  cursor: pointer;
+}
+input[type=range].slider.freq-slider::-webkit-slider-thumb { background: var(--neon-purple); box-shadow: 0 0 10px var(--neon-purple); }
+input[type=range].slider.freq-slider::-moz-range-thumb     { background: var(--neon-purple); }
+
+/* Peak meter */
+.peak-meter {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 4px;
+}
+.peak-label { font-size: 9px; letter-spacing: 0.2em; color: var(--text-dim); min-width: 32px; }
+.peak-track {
+  flex: 1; height: 6px; background: rgba(255,255,255,0.05);
+  border-radius: 99px; overflow: visible; position: relative;
+}
+.peak-fill {
+  height: 100%; width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--neon-cyan), var(--neon-blue), var(--neon-red));
+  transition: width 0.06s linear;
+  position: relative;
+}
+.peak-hold {
+  position: absolute; top: -1px; width: 3px; height: 8px;
+  background: var(--neon-red); border-radius: 1px;
+  transition: left 0.5s ease;
+  box-shadow: 0 0 6px var(--neon-red);
+}
+.peak-db {
+  font-family: var(--font-mono); font-size: 10px;
+  color: var(--text-mid); min-width: 44px; text-align: right;
+}
+
+/* ============================================================
+   CHANNEL BUTTONS
+   ============================================================ */
+.channel-group {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+}
+.btn-channel {
+  padding: 8px 6px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(0,200,255,0.12);
+  border-radius: var(--radius-sm);
+  color: var(--text-mid);
+  font-family: var(--font-ui);
+  font-size: 10px; font-weight: 700; letter-spacing: 0.15em;
+  transition: all var(--t-fast);
+  text-align: center;
+}
+.btn-channel:hover { background: rgba(0,200,255,0.08); color: var(--neon-blue); border-color: rgba(0,200,255,0.3); }
+.btn-channel.active {
+  background: rgba(0,200,255,0.12);
+  border-color: rgba(0,200,255,0.45);
+  color: var(--neon-blue); box-shadow: var(--glow-blue);
+}
+
+/* ============================================================
+   PRESET GRID
+   ============================================================ */
+.preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.btn-preset {
+  padding: 10px 8px;
+  background: var(--bg-card2);
+  border: 1px solid rgba(184,0,255,0.18);
+  border-radius: var(--radius-sm);
+  color: var(--text-mid);
+  font-family: var(--font-ui);
+  font-size: 10px; font-weight: 600; letter-spacing: 0.1em;
+  text-transform: uppercase;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  transition: all var(--t-fast) var(--ease);
+}
+.btn-preset:hover {
+  background: rgba(184,0,255,0.1);
+  border-color: rgba(184,0,255,0.45);
+  color: var(--neon-purple); box-shadow: var(--glow-purple);
+  transform: translateY(-2px);
+}
+.btn-preset:active { transform: translateY(0px); }
+.preset-sym { font-size: 16px; line-height: 1; }
+.btn-preset.active {
+  background: rgba(184,0,255,0.15);
+  border-color: var(--neon-purple);
+  color: var(--neon-purple); box-shadow: var(--glow-purple);
+}
+
+/* ============================================================
+   VISUALIZER PANEL
+   ============================================================ */
+.panel-viz { min-height: 460px; }
+.freq-big-display {
+  text-align: center; margin-bottom: 4px;
+}
+.freq-number {
+  font-size: 44px; font-weight: 800; color: var(--neon-blue);
+  font-family: var(--font-mono);
+  text-shadow: 0 0 30px rgba(0,200,255,0.5);
+  line-height: 1;
+  transition: color 0.3s;
+}
+.freq-band-label {
+  font-size: 10px; letter-spacing: 0.25em; text-transform: uppercase;
+  color: var(--text-mid); margin-top: 4px;
+}
+
+/* Viz mode toggles */
+.viz-tabs { display: flex; gap: 5px; margin-left: auto; }
+.viz-tab {
+  padding: 5px 10px; border-radius: 6px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(0,200,255,0.12);
+  color: var(--text-dim); font-size: 9px; letter-spacing: 0.15em;
+  font-family: var(--font-ui); font-weight: 600;
+  transition: all var(--t-fast);
+}
+.viz-tab:hover { color: var(--neon-blue); border-color: rgba(0,200,255,0.3); }
+.viz-tab.active { background: rgba(0,200,255,0.1); border-color: rgba(0,200,255,0.4); color: var(--neon-blue); }
+
+/* Canvas container */
+.canvas-wrap {
+  flex: 1; position: relative;
+  border: 1px solid rgba(0,200,255,0.08);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: rgba(0,0,0,0.35);
+  min-height: 260px;
+}
+#vizCanvas {
+  display: block; width: 100%; height: 100%;
+  image-rendering: pixelated;
+}
+/* Scan line overlay on canvas */
+.canvas-wrap::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg,
+    transparent 0px, transparent 3px,
+    rgba(0,0,0,0.08) 3px, rgba(0,0,0,0.08) 4px);
+  pointer-events: none; border-radius: inherit;
+}
+
+/* Spectrum labels */
+.spec-labels {
+  display: flex; justify-content: space-between;
+  font-size: 9px; letter-spacing: 0.1em; color: var(--text-dim);
+  padding: 0 2px;
+  font-family: var(--font-mono);
+}
+
+/* ============================================================
+   FREQUENCY INPUT SECTION
+   ============================================================ */
+.freq-input-row {
+  display: flex; gap: 8px; align-items: center;
+}
+.freq-num-input {
+  width: 100px; padding: 8px 12px;
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(184,0,255,0.25);
+  border-radius: var(--radius-sm);
+  color: var(--neon-purple);
+  font-family: var(--font-mono); font-size: 14px; font-weight: 700;
+  text-align: center;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+.freq-num-input:focus {
+  border-color: var(--neon-purple);
+  box-shadow: 0 0 12px rgba(184,0,255,0.3);
+}
+.freq-unit-label {
+  font-size: 10px; letter-spacing: 0.15em;
+  color: var(--text-mid); font-weight: 600;
+}
+
+/* Waveform type buttons */
+.wave-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.btn-wave {
+  padding: 8px 4px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(0,200,255,0.1);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: 9px; letter-spacing: 0.1em;
+  font-family: var(--font-ui); font-weight: 600;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  transition: all var(--t-fast);
+  text-transform: uppercase;
+}
+.btn-wave svg { width: 32px; height: 14px; stroke: currentColor; }
+.btn-wave:hover { background: rgba(0,200,255,0.07); color: var(--neon-blue); border-color: rgba(0,200,255,0.25); }
+.btn-wave.active { background: rgba(0,200,255,0.1); border-color: rgba(0,200,255,0.4); color: var(--neon-blue); box-shadow: 0 0 12px rgba(0,200,255,0.2); }
+
+/* ============================================================
+   ADVANCED CONTROLS (sweep, hearing, latency, phase)
+   ============================================================ */
+.adv-panel {
+  border-top: 1px solid rgba(0,200,255,0.06);
+  padding-top: 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+
+.adv-title {
+  font-size: 9px; letter-spacing: 0.25em; color: var(--text-dim);
+  text-transform: uppercase; font-weight: 700;
+}
+
+/* Mini inputs */
+.mini-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mini-input {
+  width: 58px; padding: 5px 8px;
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(0,200,255,0.15);
+  border-radius: 6px;
+  color: var(--text-bright); font-family: var(--font-mono); font-size: 11px;
+  text-align: center;
+  transition: border-color var(--t-fast);
+}
+.mini-input:focus { border-color: var(--neon-blue); }
+.mini-label { font-size: 10px; color: var(--text-dim); letter-spacing: 0.1em; }
+
+/* Action buttons */
+.btn-action {
+  padding: 7px 14px;
+  background: rgba(0,200,255,0.06);
+  border: 1px solid rgba(0,200,255,0.2);
+  border-radius: 7px;
+  color: var(--neon-blue);
+  font-family: var(--font-ui); font-size: 10px; font-weight: 600; letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: all var(--t-fast);
+  white-space: nowrap;
+}
+.btn-action:hover { background: rgba(0,200,255,0.14); border-color: var(--neon-blue); box-shadow: 0 0 14px rgba(0,200,255,0.25); }
+.btn-action.active { background: rgba(0,200,255,0.18); border-color: var(--neon-blue); box-shadow: 0 0 16px rgba(0,200,255,0.35); }
+.btn-action.amber {
+  color: var(--neon-amber);
+  border-color: rgba(255,165,0,0.25);
+  background: rgba(255,165,0,0.06);
+}
+.btn-action.amber:hover { background: rgba(255,165,0,0.14); border-color: var(--neon-amber); box-shadow: 0 0 14px rgba(255,165,0,0.25); }
+
+/* Sweep progress bar */
+.sweep-bar-wrap {
+  height: 4px; background: rgba(0,200,255,0.08);
+  border-radius: 99px; overflow: hidden;
+}
+.sweep-bar-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--neon-blue), var(--neon-purple));
+  border-radius: 99px; transition: width 0.1s linear;
+  box-shadow: 0 0 8px var(--neon-blue);
+}
+
+/* Result text */
+.result-text {
+  font-size: 10px; color: var(--text-mid); font-family: var(--font-mono);
+  line-height: 1.5; padding: 7px 10px;
+  background: rgba(0,0,0,0.25); border-radius: 6px;
+  border: 1px solid rgba(0,200,255,0.06);
+  min-height: 34px;
+}
+
+/* Hearing test overlay */
+#hearingOverlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(2,2,13,0.92); backdrop-filter: blur(20px);
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 24px;
+  opacity: 0; visibility: hidden;
+  transition: all 0.3s var(--ease);
+}
+#hearingOverlay.visible { opacity: 1; visibility: visible; }
+.hearing-freq-big {
+  font-size: 72px; font-weight: 800;
+  color: var(--neon-blue); font-family: var(--font-mono);
+  text-shadow: 0 0 40px rgba(0,200,255,0.6);
+}
+.hearing-hz { font-size: 22px; color: var(--text-mid); margin-top: -10px; letter-spacing: 0.2em; }
+.hearing-prompt { font-size: 13px; letter-spacing: 0.2em; color: var(--text-mid); text-transform: uppercase; }
+.hearing-btns { display: flex; gap: 16px; }
+.btn-hearing-yes, .btn-hearing-no {
+  padding: 14px 32px; border-radius: var(--radius-md);
+  font-family: var(--font-ui); font-size: 13px; font-weight: 700; letter-spacing: 0.15em;
+  transition: all var(--t-fast) var(--ease);
+}
+.btn-hearing-yes {
+  background: rgba(0,255,208,0.1); border: 2px solid rgba(0,255,208,0.4); color: var(--neon-cyan);
+}
+.btn-hearing-yes:hover { background: rgba(0,255,208,0.2); box-shadow: var(--glow-cyan); transform: scale(1.04); }
+.btn-hearing-no {
+  background: rgba(255,26,60,0.1); border: 2px solid rgba(255,26,60,0.3); color: var(--neon-red);
+}
+.btn-hearing-no:hover { background: rgba(255,26,60,0.18); box-shadow: var(--glow-red); transform: scale(1.04); }
+.hearing-progress {
+  display: flex; gap: 6px;
+}
+.hp-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  border: 1px solid rgba(0,200,255,0.3); background: transparent;
+  transition: all 0.3s;
+}
+.hp-dot.pass { background: var(--neon-cyan); border-color: var(--neon-cyan); }
+.hp-dot.fail { background: var(--neon-red);  border-color: var(--neon-red); }
+.hp-dot.current { border-color: var(--neon-blue); box-shadow: 0 0 8px var(--neon-blue); }
+.hearing-close { position: absolute; top: 24px; right: 24px; }
+
+/* ============================================================
+   FOOTER
+   ============================================================ */
+footer {
+  display: flex; justify-content: center; align-items: center; gap: 28px;
+  padding: 14px 24px;
+  border-top: 1px solid rgba(0,200,255,0.07);
+  font-size: 10px; letter-spacing: 0.15em; color: var(--text-dim);
+}
+footer span::before { content: '◇ '; }
+
+/* ============================================================
+   RESPONSIVE — TABLET & MOBILE
+   ============================================================ */
+@media (max-width: 1100px) {
+  .main-grid {
+    grid-template-columns: 260px 1fr;
+    grid-template-rows: auto auto;
+  }
+  .panel-freq {
+    grid-column: 1 / -1;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+  }
+  .adv-panel { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+}
+
+@media (max-width: 720px) {
+  .main-grid { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  .panel-freq { grid-template-columns: 1fr; }
+  .adv-panel { grid-template-columns: 1fr; }
+  .header { padding: 14px 16px; }
+  .brand-name { font-size: 17px; }
+  .header-right .latency-chip { display: none; }
+  .freq-number { font-size: 32px; }
+  footer { flex-direction: column; gap: 6px; }
+}
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.panel { animation: fadeSlideIn 0.45s var(--ease) both; }
+.panel:nth-child(1) { animation-delay: 0.1s; }
+.panel:nth-child(2) { animation-delay: 0.2s; }
+.panel:nth-child(3) { animation-delay: 0.3s; }
+
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     LOADING SCREEN
+     ============================================================ -->
+<div id="loader">
+  <div class="loader-glyph">◈</div>
+  <div class="loader-title">SonicLab</div>
+  <div class="loader-sub">Professional Audio Diagnostic Tool</div>
+  <div class="loader-step" id="loaderStep">Initializing Engine…</div>
+  <div class="loader-track" style="margin-top:10px">
+    <div class="loader-fill" id="loaderFill"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     BACKGROUND EFFECTS
+     ============================================================ -->
+<div class="bg-grid"></div>
+<div class="bg-orbs">
+  <div class="bg-orb"></div>
+  <div class="bg-orb"></div>
+  <div class="bg-orb"></div>
+</div>
+
+<!-- ============================================================
+     HEARING TEST OVERLAY (fullscreen modal)
+     ============================================================ -->
+<div id="hearingOverlay">
+  <button class="btn-action hearing-close" id="btnHearingClose">✕ EXIT TEST</button>
+  <div class="hearing-freq-big" id="htFreqNum">—</div>
+  <div class="hearing-hz">Hz</div>
+  <div class="hearing-prompt">Can you hear this tone?</div>
+  <div class="hearing-progress" id="htDots"></div>
+  <div class="hearing-btns">
+    <button class="btn-hearing-yes" id="btnHearYes">✓ YES</button>
+    <button class="btn-hearing-no"  id="btnHearNo">✕ NO</button>
+  </div>
+  <div class="result-text" id="htResult" style="max-width:360px;text-align:center"></div>
+</div>
+
+<!-- ============================================================
+     MAIN APP
+     ============================================================ -->
+<div id="app" class="hidden">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="brand">
+      <div class="brand-icon">◈</div>
+      <div>
+        <div class="brand-name">SonicLab</div>
+        <div class="brand-tagline">Professional Audio Diagnostic Tool</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-badge">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">IDLE</span>
+      </div>
+      <div class="channel-pill" id="channelPill">◈ BOTH</div>
+      <div class="latency-chip" id="latencyChip">— ms</div>
+    </div>
+  </header>
+
+  <!-- MAIN GRID -->
+  <main class="main-grid">
+
+    <!-- ══════════════════════════════════
+         LEFT PANEL — Controls
+         ══════════════════════════════════ -->
+    <div class="panel" id="panelControls">
+      <div class="panel-title">
+        <span class="panel-title-icon">⚡</span> Controls
+      </div>
+
+      <!-- Play / Stop -->
+      <div class="cg">
+        <button class="btn-play" id="btnPlay">
+          <span class="play-icon" id="playIcon">▶</span>
+          <span id="playLabel">PLAY TEST</span>
+        </button>
+      </div>
+
+      <!-- Volume + Peak Meter -->
+      <div class="cg">
+        <div class="cg-label">
+          Volume
+          <span class="cg-value" id="volValue">50%</span>
+        </div>
+        <div class="slider-wrap">
+          <input type="range" class="slider" id="volSlider" min="0" max="100" value="50">
+        </div>
+        <div class="peak-meter">
+          <span class="peak-label">PEAK</span>
+          <div class="peak-track">
+            <div class="peak-fill" id="peakFill"></div>
+            <div class="peak-hold" id="peakHold"></div>
+          </div>
+          <span class="peak-db" id="peakDb">-∞ dB</span>
+        </div>
+      </div>
+
+      <!-- Channel -->
+      <div class="cg">
+        <div class="cg-label">Channel Output</div>
+        <div class="channel-group">
+          <button class="btn-channel active" data-ch="both">◈ BOTH</button>
+          <button class="btn-channel" data-ch="left">◁ LEFT</button>
+          <button class="btn-channel" data-ch="right">RIGHT ▷</button>
+        </div>
+      </div>
+
+      <!-- Presets -->
+      <div class="cg">
+        <div class="cg-label">Quick Presets</div>
+        <div class="preset-grid">
+          <button class="btn-preset" data-freq="80"    data-label="BASS">
+            <span class="preset-sym">〰</span>Bass Test
+          </button>
+          <button class="btn-preset" data-freq="1000"  data-label="MID">
+            <span class="preset-sym">〜</span>Mid Test
+          </button>
+          <button class="btn-preset" data-freq="8000"  data-label="TREBLE">
+            <span class="preset-sym">∿</span>Treble Test
+          </button>
+          <button class="btn-preset" data-sweep="1"    data-label="SWEEP">
+            <span class="preset-sym">⟳</span>Full Spectrum
+          </button>
+          <button class="btn-preset" data-freq="440" data-ch="left"  data-label="LEFT">
+            <span class="preset-sym">◁</span>Left Speaker
+          </button>
+          <button class="btn-preset" data-freq="440" data-ch="right" data-label="RIGHT">
+            <span class="preset-sym">▷</span>Right Speaker
+          </button>
+        </div>
+      </div>
+
+      <!-- PANIC STOP -->
+      <div class="cg" style="margin-top:auto">
+        <button class="btn-panic" id="btnPanic">⏹ PANIC STOP</button>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════
+         CENTER PANEL — Visualizer
+         ══════════════════════════════════ -->
+    <div class="panel panel-viz" id="panelViz">
+      <div class="panel-title">
+        <span class="panel-title-icon">◌</span> Visualizer
+        <div class="viz-tabs">
+          <button class="viz-tab active" data-mode="both">Both</button>
+          <button class="viz-tab" data-mode="wave">Wave</button>
+          <button class="viz-tab" data-mode="bars">Bars</button>
+        </div>
+      </div>
+
+      <!-- Big frequency display -->
+      <div class="freq-big-display">
+        <div class="freq-number" id="freqBigNum">440 Hz</div>
+        <div class="freq-band-label" id="freqBandLabel">Mid Range</div>
+      </div>
+
+      <!-- Canvas -->
+      <div class="canvas-wrap">
+        <canvas id="vizCanvas"></canvas>
+      </div>
+
+      <!-- Spectrum X-axis labels -->
+      <div class="spec-labels">
+        <span>20 Hz</span><span>200 Hz</span><span>2 kHz</span><span>20 kHz</span>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════
+         RIGHT PANEL — Frequency & Advanced
+         ══════════════════════════════════ -->
+    <div class="panel panel-freq" id="panelFreq">
+      <div class="panel-title">
+        <span class="panel-title-icon">⟡</span> Frequency Generator
+      </div>
+
+      <!-- Frequency slider + number -->
+      <div class="cg">
+        <div class="cg-label">
+          Frequency
+          <span class="cg-value" id="freqValue">440 Hz</span>
+        </div>
+        <div class="freq-input-row">
+          <input type="number" class="freq-num-input" id="freqNumInput"
+                 min="20" max="20000" value="440">
+          <span class="freq-unit-label">Hz</span>
+        </div>
+        <div class="slider-wrap">
+          <input type="range" class="slider freq-slider" id="freqSlider"
+                 min="0" max="1000" value="485">
+        </div>
+      </div>
+
+      <!-- Waveform type -->
+      <div class="cg">
+        <div class="cg-label">Waveform Shape</div>
+        <div class="wave-btns">
+          <button class="btn-wave active" data-wave="sine">
+            <svg viewBox="0 0 40 20" fill="none"><path d="M0,10 Q10,0 20,10 Q30,20 40,10" stroke="currentColor" stroke-width="2"/></svg>
+            Sine
+          </button>
+          <button class="btn-wave" data-wave="square">
+            <svg viewBox="0 0 40 20" fill="none"><path d="M0,15 L0,5 L13,5 L13,15 L27,15 L27,5 L40,5" stroke="currentColor" stroke-width="2"/></svg>
+            Square
+          </button>
+          <button class="btn-wave" data-wave="sawtooth">
+            <svg viewBox="0 0 40 20" fill="none"><path d="M0,15 L20,5 L20,15 L40,5" stroke="currentColor" stroke-width="2"/></svg>
+            Saw
+          </button>
+          <button class="btn-wave" data-wave="triangle">
+            <svg viewBox="0 0 40 20" fill="none"><path d="M0,15 L10,5 L20,15 L30,5 L40,15" stroke="currentColor" stroke-width="2"/></svg>
+            Tri
+          </button>
+        </div>
+      </div>
+
+      <!-- ADVANCED SECTION -->
+      <div class="adv-panel">
+        <div class="adv-title">⟡ Advanced Features</div>
+
+        <!-- Frequency Sweep -->
+        <div class="cg">
+          <div class="cg-label">Frequency Sweep</div>
+          <div class="mini-row">
+            <input type="number" class="mini-input" id="sweepFrom" value="20" min="20" max="20000">
+            <span class="mini-label">→</span>
+            <input type="number" class="mini-input" id="sweepTo" value="20000" min="20" max="20000">
+            <span class="mini-label">Hz  dur:</span>
+            <input type="number" class="mini-input" id="sweepDur" value="10" min="1" max="120">
+            <span class="mini-label">s</span>
+          </div>
+          <button class="btn-action" id="btnSweep">▶ Start Sweep</button>
+          <div class="sweep-bar-wrap">
+            <div class="sweep-bar-fill" id="sweepFill"></div>
+          </div>
+        </div>
+
+        <!-- Hearing Test -->
+        <div class="cg">
+          <div class="cg-label">Hearing Test</div>
+          <button class="btn-action amber" id="btnHearingStart">♦ Start Hearing Test</button>
+          <div class="result-text" id="hearingResultText">Tests 9 frequencies from 125 Hz → 16 kHz</div>
+        </div>
+
+        <!-- Latency Checker -->
+        <div class="cg">
+          <div class="cg-label">Latency Checker</div>
+          <button class="btn-action" id="btnLatency">⟳ Measure Latency</button>
+          <div class="result-text" id="latencyResult">Press to measure audio system latency</div>
+        </div>
+
+        <!-- Phase Test -->
+        <div class="cg">
+          <div class="cg-label">Phase Test</div>
+          <div class="mini-row">
+            <button class="btn-action active" id="btnPhaseNorm">Normal</button>
+            <button class="btn-action" id="btnPhaseInv">Inverted</button>
+          </div>
+          <div class="result-text" id="phaseResult">Normal phase — L+R in phase</div>
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer>
+    <span>SonicLab v2.4.1</span>
+    <span>Web Audio API</span>
+    <span>© 2025 Audio Diagnostics</span>
+  </footer>
+
+</div><!-- #app -->
+
+<!-- ============================================================
+     JAVASCRIPT
+     ============================================================ -->
+<script>
+/* ============================================================
+   LOADING SEQUENCE
+   ============================================================ */
+(function initLoader() {
+  const fill = document.getElementById('loaderFill');
+  const step = document.getElementById('loaderStep');
+  const steps = [
+    [0,   'Initializing WebAudio Engine…'],
+    [25,  'Calibrating Oscillators…'],
+    [50,  'Loading Spectrum Analyser…'],
+    [70,  'Building Visualizer…'],
+    [90,  'Finalizing Interface…'],
+    [100, 'Ready.'],
+  ];
+  let i = 0;
+  const tick = () => {
+    if (i >= steps.length) {
+      setTimeout(() => {
+        document.getElementById('loader').classList.add('fade-out');
+        document.getElementById('app').classList.remove('hidden');
+        App.init();
+      }, 300);
+      return;
+    }
+    fill.style.width = steps[i][0] + '%';
+    step.textContent = steps[i][1];
+    i++;
+    setTimeout(tick, i === steps.length ? 100 : 280 + Math.random() * 120);
+  };
+  setTimeout(tick, 250);
+})();
+
+
+/* ============================================================
+   AUDIO ENGINE
+   ============================================================ */
+const Audio = (() => {
+  let ctx = null, osc = null, gainNode = null, panner = null, analyser = null;
+  let playing = false, invertPhase = false;
+  let curFreq = 440, curVol = 0.5, curWave = 'sine', curCh = 'both';
+
+  /* Build the node graph */
+  function setup() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.78;
+    gainNode = ctx.createGain();
+    panner = ctx.createStereoPanner();
+    gainNode.connect(panner);
+    panner.connect(analyser);
+    analyser.connect(ctx.destination);
+    gainNode.gain.value = 0;
+  }
+
+  /* Create / replace oscillator */
+  function createOsc() {
+    if (osc) { try { osc.stop(); } catch(e){} osc.disconnect(); osc = null; }
+    osc = ctx.createOscillator();
+    osc.type = curWave;
+    osc.frequency.value = curFreq;
+    osc.connect(gainNode);
+    osc.start();
+  }
+
+  return {
+    /* --- Public API --- */
+    get playing() { return playing; },
+    get analyser() { return analyser; },
+    get ctx()      { return ctx; },
+
+    play() {
+      if (!ctx) setup();
+      if (ctx.state === 'suspended') ctx.resume();
+      if (!osc || !playing) createOsc();
+      const target = curVol * (invertPhase ? -1 : 1);
+      gainNode.gain.setTargetAtTime(target, ctx.currentTime, 0.02);
+      playing = true;
+    },
+
+    stop() {
+      if (!ctx || !playing) return;
+      gainNode.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
+      setTimeout(() => {
+        if (osc) { try { osc.stop(); } catch(e){} osc.disconnect(); osc = null; }
+        playing = false;
+      }, 120);
+      playing = false; // optimistic
+    },
+
+    setFrequency(f) {
+      curFreq = Math.max(20, Math.min(20000, f));
+      if (osc) osc.frequency.setTargetAtTime(curFreq, ctx.currentTime, 0.02);
+    },
+
+    setVolume(v) {
+      curVol = v;
+      if (gainNode && playing) {
+        const target = curVol * (invertPhase ? -1 : 1);
+        gainNode.gain.setTargetAtTime(target, ctx.currentTime, 0.02);
+      }
+    },
+
+    setChannel(ch) {
+      curCh = ch;
+      if (!panner) return;
+      const pan = ch === 'left' ? -1 : ch === 'right' ? 1 : 0;
+      panner.pan.setTargetAtTime(pan, ctx.currentTime, 0.02);
+    },
+
+    setWaveform(w) {
+      curWave = w;
+      if (osc) osc.type = w;
+    },
+
+    setPhase(inv) {
+      invertPhase = inv;
+      if (gainNode && playing) {
+        const target = curVol * (invertPhase ? -1 : 1);
+        gainNode.gain.setTargetAtTime(target, ctx.currentTime, 0.02);
+      }
+    },
+
+    getLatency() {
+      if (!ctx) setup();
+      if (ctx.state === 'suspended') ctx.resume();
+      const base   = (ctx.baseLatency   || 0) * 1000;
+      const output = (ctx.outputLatency || 0) * 1000;
+      return { base, output, total: base + output };
+    },
+
+    ensure() { if (!ctx) setup(); if (ctx.state === 'suspended') ctx.resume(); }
+  };
+})();
+
+
+/* ============================================================
+   FREQUENCY HELPERS
+   ============================================================ */
+// Logarithmic mapping slider[0-1000] <-> freq[20-20000]
+function sliderToFreq(v) {
+  const lo = Math.log10(20), hi = Math.log10(20000);
+  return Math.round(Math.pow(10, lo + (v / 1000) * (hi - lo)));
+}
+function freqToSlider(f) {
+  const lo = Math.log10(20), hi = Math.log10(20000);
+  return Math.round(((Math.log10(Math.max(20, Math.min(20000, f))) - lo) / (hi - lo)) * 1000);
+}
+
+const BAND_NAMES = [
+  [0,     'Sub Bass'],
+  [60,    'Bass'],
+  [250,   'Low Mid'],
+  [500,   'Mid Range'],
+  [2000,  'Upper Mid'],
+  [4000,  'Presence'],
+  [8000,  'Brilliance'],
+  [12000, 'Air Band'],
+];
+function freqBand(f) {
+  let name = 'Sub Bass';
+  for (const [thresh, label] of BAND_NAMES) {
+    if (f >= thresh) name = label;
+  }
+  return name;
+}
+
+function fmtFreq(f) {
+  return f >= 1000 ? (f / 1000).toFixed(f % 1000 === 0 ? 0 : 2) + ' kHz' : Math.round(f) + ' Hz';
+}
+
+/* Frequency → neon color (sub=purple, bass=blue, mid=cyan, treble=pink) */
+function freqColor(f) {
+  if (f < 80)   return '#b800ff';
+  if (f < 300)  return '#00c8ff';
+  if (f < 4000) return '#00ffd0';
+  return '#ff006e';
+}
+
+
+/* ============================================================
+   VISUALIZER
+   ============================================================ */
+const Viz = (() => {
+  const canvas = document.getElementById('vizCanvas');
+  const ctx2 = canvas.getContext('2d');
+  let rafId = null, vizMode = 'both';
+  let peakHoldVal = 0, peakHoldTimer = 0;
+
+  function resize() {
+    canvas.width  = canvas.offsetWidth  * (window.devicePixelRatio || 1);
+    canvas.height = canvas.offsetHeight * (window.devicePixelRatio || 1);
+    ctx2.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+  }
+
+  function drawIdle(W, H) {
+    // Flat line animation when idle
+    const t = performance.now() / 1000;
+    ctx2.clearRect(0, 0, W, H);
+    ctx2.beginPath();
+    ctx2.strokeStyle = 'rgba(0,200,255,0.25)';
+    ctx2.lineWidth = 1.5;
+    const cy = H * 0.5;
+    for (let x = 0; x <= W; x++) {
+      const y = cy + Math.sin(x * 0.04 + t * 1.5) * 2.5
+                    + Math.sin(x * 0.02 - t * 0.8) * 1.5;
+      x === 0 ? ctx2.moveTo(x, y) : ctx2.lineTo(x, y);
+    }
+    ctx2.stroke();
+  }
+
+  function draw() {
+    const W = canvas.offsetWidth, H = canvas.offsetHeight;
+    if (canvas.width !== W * (window.devicePixelRatio||1)) resize();
+
+    if (!Audio.analyser) { drawIdle(W, H); rafId = requestAnimationFrame(draw); return; }
+
+    const bufLen   = Audio.analyser.frequencyBinCount;
+    const timeData = new Uint8Array(bufLen);
+    const freqData = new Uint8Array(bufLen);
+    Audio.analyser.getByteTimeDomainData(timeData);
+    Audio.analyser.getByteFrequencyData(freqData);
+
+    ctx2.clearRect(0, 0, W, H);
+
+    if (!Audio.playing) { drawIdle(W, H); rafId = requestAnimationFrame(draw); return; }
+
+    /* ---- WAVEFORM ---- */
+    if (vizMode === 'wave' || vizMode === 'both') {
+      const wH = vizMode === 'both' ? H * 0.40 : H;
+      const wY = 0;
+      const curFreqRaw = parseInt(document.getElementById('freqNumInput').value) || 440;
+      const col = freqColor(curFreqRaw);
+
+      // Glow pass
+      ctx2.beginPath();
+      ctx2.strokeStyle = col;
+      ctx2.lineWidth = 4;
+      ctx2.globalAlpha = 0.15;
+      ctx2.filter = `blur(6px)`;
+      for (let i = 0; i < bufLen; i++) {
+        const x = (i / bufLen) * W;
+        const y = wY + wH * 0.5 + ((timeData[i] / 128) - 1) * wH * 0.45;
+        i === 0 ? ctx2.moveTo(x, y) : ctx2.lineTo(x, y);
+      }
+      ctx2.stroke();
+      ctx2.filter = 'none';
+      ctx2.globalAlpha = 1;
+
+      // Sharp pass
+      ctx2.beginPath();
+      ctx2.strokeStyle = col;
+      ctx2.lineWidth = 2;
+      ctx2.shadowBlur = 14; ctx2.shadowColor = col;
+      for (let i = 0; i < bufLen; i++) {
+        const x = (i / bufLen) * W;
+        const y = wY + wH * 0.5 + ((timeData[i] / 128) - 1) * wH * 0.45;
+        i === 0 ? ctx2.moveTo(x, y) : ctx2.lineTo(x, y);
+      }
+      ctx2.stroke();
+      ctx2.shadowBlur = 0;
+    }
+
+    /* ---- BARS ---- */
+    if (vizMode === 'bars' || vizMode === 'both') {
+      const bY = vizMode === 'both' ? H * 0.47 : 0;
+      const bH = vizMode === 'both' ? H * 0.53 : H;
+
+      // Separator line (only in 'both' mode)
+      if (vizMode === 'both') {
+        ctx2.strokeStyle = 'rgba(0,200,255,0.08)';
+        ctx2.lineWidth = 1;
+        ctx2.beginPath(); ctx2.moveTo(0, bY - 4); ctx2.lineTo(W, bY - 4); ctx2.stroke();
+      }
+
+      const count = 80;
+      const gap   = 2;
+      const bw    = (W - (count - 1) * gap) / count;
+
+      for (let i = 0; i < count; i++) {
+        // Logarithmic bin mapping for better visual distribution
+        const lo   = Math.log10(1);
+        const hi   = Math.log10(bufLen);
+        const bin  = Math.floor(Math.pow(10, lo + (i / count) * (hi - lo)));
+        const val  = freqData[Math.min(bin, bufLen - 1)] / 255;
+
+        const barH = val * bH * 0.92;
+        const x    = i * (bw + gap);
+        const y    = bY + bH - barH;
+
+        // Gradient color: cyan → blue → purple → pink
+        const t = i / count;
+        const hue = 180 - t * 120; // 180=cyan, 60=yellow, but we map differently
+        const r = Math.round(t * 255);
+        const g = Math.round((1 - t) * 210);
+        const b = 255;
+        const barColor = `rgb(${r},${g},${b})`;
+
+        ctx2.shadowBlur  = val > 0.6 ? 14 : 6;
+        ctx2.shadowColor = barColor;
+        ctx2.fillStyle   = barColor;
+        ctx2.globalAlpha = 0.85 + val * 0.15;
+
+        // Main bar
+        const radius = Math.min(bw * 0.4, 3);
+        ctx2.beginPath();
+        ctx2.roundRect(x, y, bw, barH, [radius, radius, 0, 0]);
+        ctx2.fill();
+
+        // Reflection
+        ctx2.globalAlpha = 0.12;
+        ctx2.fillRect(x, bY + bH, bw, -barH * 0.3);
+      }
+      ctx2.globalAlpha = 1;
+      ctx2.shadowBlur  = 0;
+    }
+
+    /* ---- PEAK METER ---- */
+    let maxAmp = 0;
+    for (let i = 0; i < timeData.length; i++) {
+      const v = Math.abs(timeData[i] - 128) / 128;
+      if (v > maxAmp) maxAmp = v;
+    }
+    const db = maxAmp > 0 ? 20 * Math.log10(maxAmp) : -Infinity;
+
+    const pct = Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+    document.getElementById('peakFill').style.width = pct + '%';
+    document.getElementById('peakDb').textContent = isFinite(db) ? db.toFixed(1) + ' dB' : '-∞ dB';
+
+    // Peak hold
+    const now = performance.now();
+    if (pct > peakHoldVal) { peakHoldVal = pct; peakHoldTimer = now + 1800; }
+    if (now > peakHoldTimer && peakHoldVal > 0) {
+      peakHoldVal = Math.max(0, peakHoldVal - 0.4);
+    }
+    document.getElementById('peakHold').style.left = peakHoldVal + '%';
+
+    rafId = requestAnimationFrame(draw);
+  }
+
+  return {
+    start()          { if (!rafId) rafId = requestAnimationFrame(draw); },
+    stop()           { if (rafId) { cancelAnimationFrame(rafId); rafId = null; } },
+    setMode(m)       { vizMode = m; },
+    resize,
+    init() { resize(); this.start(); window.addEventListener('resize', resize); }
+  };
+})();
+
+
+/* ============================================================
+   SWEEP
+   ============================================================ */
+const Sweep = (() => {
+  let rafId = null, startTime = 0, dur = 0;
+  let from = 20, to = 20000;
+
+  return {
+    start(f, t, d) {
+      from = f; to = t; dur = d * 1000;
+      Audio.play();
+      startTime = performance.now();
+      UI.setStatus('SWEEP', 'active');
+      document.getElementById('btnSweep').textContent = '⏹ Stop Sweep';
+      document.getElementById('btnSweep').classList.add('active');
+
+      const tick = () => {
+        const elapsed  = performance.now() - startTime;
+        const progress = Math.min(elapsed / dur, 1);
+        const loF = Math.log10(from), hiF = Math.log10(to);
+        const freq = Math.pow(10, loF + progress * (hiF - loF));
+
+        Audio.setFrequency(freq);
+        UI.updateFreqDisplay(freq);
+        document.getElementById('sweepFill').style.width = (progress * 100) + '%';
+
+        if (progress < 1) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          Sweep.stop(true);
+        }
+      };
+      rafId = requestAnimationFrame(tick);
+    },
+
+    stop(finished = false) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (!finished) Audio.stop();
+      document.getElementById('sweepFill').style.width = '0%';
+      document.getElementById('btnSweep').textContent = '▶ Start Sweep';
+      document.getElementById('btnSweep').classList.remove('active');
+      UI.setStatus(finished ? 'DONE' : 'IDLE', finished ? 'playing' : '');
+      if (finished) { setTimeout(() => { Audio.stop(); UI.setStatus('IDLE',''); }, 300); }
+    },
+
+    get running() { return rafId !== null; }
+  };
+})();
+
+
+/* ============================================================
+   HEARING TEST
+   ============================================================ */
+const HearingTest = (() => {
+  const FREQS = [125, 250, 500, 1000, 2000, 4000, 8000, 12000, 16000];
+  let idx = 0, results = [];
+
+  function updateDots() {
+    const dotsEl = document.getElementById('htDots');
+    dotsEl.innerHTML = '';
+    FREQS.forEach((_, i) => {
+      const d = document.createElement('div');
+      d.className = 'hp-dot';
+      if (i < idx) d.classList.add(results[i] ? 'pass' : 'fail');
+      if (i === idx) d.classList.add('current');
+      dotsEl.appendChild(d);
+    });
+  }
+
+  function showFreq(f) {
+    document.getElementById('htFreqNum').textContent = f >= 1000 ? (f/1000) + 'k' : f;
+    document.getElementById('hearingOverlay').classList.add('visible');
+    Audio.ensure();
+    Audio.setFrequency(f);
+    Audio.setVolume(0.25);
+    Audio.setChannel('both');
+    Audio.play();
+    updateDots();
+  }
+
+  function answer(heard) {
+    results[idx] = heard;
+    idx++;
+    if (idx >= FREQS.length) {
+      finish();
+    } else {
+      showFreq(FREQS[idx]);
+    }
+  }
+
+  function finish() {
+    Audio.stop();
+    document.getElementById('hearingOverlay').classList.remove('visible');
+    const passed = results.filter(Boolean).length;
+    const pct = Math.round((passed / FREQS.length) * 100);
+    const ranges = FREQS.filter((_, i) => results[i]).map(f => f >= 1000 ? (f/1000)+'kHz' : f+'Hz');
+    let msg;
+    if (pct === 100) msg = '🎯 Excellent hearing across full spectrum!';
+    else if (pct >= 78) msg = `✓ Good range: ${ranges.join(', ')}`;
+    else if (pct >= 55) msg = `⚠ Moderate range: ${ranges.join(', ')}`;
+    else msg = `⚠ Limited range detected: ${ranges.join(', ')}`;
+
+    document.getElementById('hearingResultText').textContent = `${pct}% heard — ${msg}`;
+    UI.setStatus('IDLE', '');
+  }
+
+  return {
+    start() {
+      idx = 0; results = [];
+      UI.setStatus('HEARING', 'warning');
+      showFreq(FREQS[0]);
+    },
+    answer,
+    stop() {
+      Audio.stop();
+      document.getElementById('hearingOverlay').classList.remove('visible');
+      UI.setStatus('IDLE', '');
+    }
+  };
+})();
+
+
+/* ============================================================
+   UI — State management helpers
+   ============================================================ */
+const UI = {
+  setStatus(text, dotClass) {
+    document.getElementById('statusText').textContent = text;
+    const dot = document.getElementById('statusDot');
+    dot.className = 'status-dot';
+    if (dotClass) dot.classList.add(dotClass);
+  },
+
+  updateFreqDisplay(f) {
+    const rounded = Math.round(f);
+    document.getElementById('freqBigNum').textContent     = fmtFreq(f);
+    document.getElementById('freqBandLabel').textContent  = freqBand(f);
+    document.getElementById('freqValue').textContent      = fmtFreq(f);
+    document.getElementById('freqNumInput').value         = rounded;
+    document.getElementById('freqSlider').value           = freqToSlider(f);
+    // Color
+    const col = freqColor(f);
+    document.getElementById('freqBigNum').style.color = col;
+    document.getElementById('freqBigNum').style.textShadow = `0 0 30px ${col}88`;
+  },
+
+  setChannel(ch) {
+    document.querySelectorAll('.btn-channel').forEach(b => {
+      b.classList.toggle('active', b.dataset.ch === ch);
+    });
+    const labels = { both: '◈ BOTH', left: '◁ LEFT', right: 'RIGHT ▷' };
+    document.getElementById('channelPill').textContent = labels[ch] || '◈ BOTH';
+  },
+
+  setPlaying(v) {
+    const btn = document.getElementById('btnPlay');
+    document.getElementById('playIcon').textContent  = v ? '⏹' : '▶';
+    document.getElementById('playLabel').textContent = v ? 'STOP TEST' : 'PLAY TEST';
+    btn.classList.toggle('playing', v);
+    const dot = document.getElementById('statusDot');
+    if (v) { dot.className = 'status-dot playing'; document.getElementById('statusText').textContent = 'PLAYING'; }
+    else    { dot.className = 'status-dot';         document.getElementById('statusText').textContent = 'IDLE'; }
+  },
+
+  clearPresets() {
+    document.querySelectorAll('.btn-preset').forEach(b => b.classList.remove('active'));
+  }
+};
+
+
+/* ============================================================
+   APP INIT & EVENT BINDING
+   ============================================================ */
+const App = {
+  init() {
+    Viz.init();
+    this.bindEvents();
+
+    // Set initial freq display
+    UI.updateFreqDisplay(440);
+
+    // Measure latency once context is ready
+    setTimeout(() => {
+      try {
+        Audio.ensure();
+        const l = Audio.getLatency();
+        document.getElementById('latencyChip').textContent = l.total.toFixed(1) + ' ms';
+      } catch(e) {}
+    }, 800);
+  },
+
+  bindEvents() {
+    /* ---- Play / Stop ---- */
+    document.getElementById('btnPlay').addEventListener('click', () => {
+      if (Audio.playing) {
+        Audio.stop();
+        UI.setPlaying(false);
+        Sweep.running && Sweep.stop();
+      } else {
+        Audio.play();
+        UI.setPlaying(true);
+      }
+    });
+
+    /* ---- Panic Stop ---- */
+    document.getElementById('btnPanic').addEventListener('click', () => {
+      Audio.stop();
+      Sweep.running && Sweep.stop();
+      UI.setPlaying(false);
+      UI.clearPresets();
+      document.getElementById('btnPanic').style.transform = 'scale(0.96)';
+      setTimeout(() => document.getElementById('btnPanic').style.transform = '', 150);
+    });
+
+    /* ---- Volume Slider ---- */
+    document.getElementById('volSlider').addEventListener('input', e => {
+      const v = e.target.value / 100;
+      Audio.setVolume(v);
+      document.getElementById('volValue').textContent = e.target.value + '%';
+    });
+
+    /* ---- Frequency Slider ---- */
+    document.getElementById('freqSlider').addEventListener('input', e => {
+      const f = sliderToFreq(+e.target.value);
+      Audio.setFrequency(f);
+      UI.updateFreqDisplay(f);
+    });
+
+    /* ---- Frequency Number Input ---- */
+    document.getElementById('freqNumInput').addEventListener('input', e => {
+      const f = Math.max(20, Math.min(20000, +e.target.value || 440));
+      Audio.setFrequency(f);
+      UI.updateFreqDisplay(f);
+    });
+
+    /* ---- Channel buttons ---- */
+    document.querySelectorAll('.btn-channel').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ch = btn.dataset.ch;
+        Audio.setChannel(ch);
+        UI.setChannel(ch);
+      });
+    });
+
+    /* ---- Preset buttons ---- */
+    document.querySelectorAll('.btn-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        UI.clearPresets();
+        btn.classList.add('active');
+
+        // Handle channel override
+        if (btn.dataset.ch) {
+          Audio.setChannel(btn.dataset.ch);
+          UI.setChannel(btn.dataset.ch);
+        } else {
+          Audio.setChannel('both');
+          UI.setChannel('both');
+        }
+
+        // Handle sweep preset
+        if (btn.dataset.sweep) {
+          const f  = +document.getElementById('sweepFrom').value || 20;
+          const t  = +document.getElementById('sweepTo').value   || 20000;
+          const d  = +document.getElementById('sweepDur').value  || 10;
+          Sweep.running ? Sweep.stop() : Sweep.start(f, t, d);
+          return;
+        }
+
+        // Frequency preset
+        if (btn.dataset.freq) {
+          const f = +btn.dataset.freq;
+          Audio.setFrequency(f);
+          UI.updateFreqDisplay(f);
+          if (!Audio.playing) { Audio.play(); UI.setPlaying(true); }
+        }
+      });
+    });
+
+    /* ---- Waveform buttons ---- */
+    document.querySelectorAll('.btn-wave').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.btn-wave').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        Audio.setWaveform(btn.dataset.wave);
+      });
+    });
+
+    /* ---- Visualizer mode tabs ---- */
+    document.querySelectorAll('.viz-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.viz-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        Viz.setMode(tab.dataset.mode);
+      });
+    });
+
+    /* ---- Sweep ---- */
+    document.getElementById('btnSweep').addEventListener('click', () => {
+      if (Sweep.running) {
+        Sweep.stop();
+      } else {
+        const f = Math.max(20, +document.getElementById('sweepFrom').value || 20);
+        const t = Math.min(20000, +document.getElementById('sweepTo').value || 20000);
+        const d = Math.max(1, +document.getElementById('sweepDur').value || 10);
+        Sweep.start(f, t, d);
+      }
+    });
+
+    /* ---- Hearing Test ---- */
+    document.getElementById('btnHearingStart').addEventListener('click', () => HearingTest.start());
+    document.getElementById('btnHearingClose').addEventListener('click', () => HearingTest.stop());
+    document.getElementById('btnHearYes').addEventListener('click', () => HearingTest.answer(true));
+    document.getElementById('btnHearNo').addEventListener('click',  () => HearingTest.answer(false));
+
+    /* ---- Latency ---- */
+    document.getElementById('btnLatency').addEventListener('click', () => {
+      Audio.ensure();
+      const l = Audio.getLatency();
+      const el = document.getElementById('latencyResult');
+      if (l.total < 1) {
+        el.textContent = `⚡ Ultra-low — Base: ${l.base.toFixed(2)} ms | Output: ${l.output.toFixed(2)} ms | Total: ${l.total.toFixed(2)} ms`;
+      } else if (l.total < 15) {
+        el.textContent = `✓ Low latency — Base: ${l.base.toFixed(1)} ms | Output: ${l.output.toFixed(1)} ms | Total: ${l.total.toFixed(1)} ms`;
+      } else {
+        el.textContent = `⚠ High latency — Base: ${l.base.toFixed(1)} ms | Output: ${l.output.toFixed(1)} ms | Total: ${l.total.toFixed(1)} ms`;
+      }
+      document.getElementById('latencyChip').textContent = l.total.toFixed(1) + ' ms';
+    });
+
+    /* ---- Phase test ---- */
+    document.getElementById('btnPhaseNorm').addEventListener('click', () => {
+      Audio.setPhase(false);
+      document.getElementById('btnPhaseNorm').classList.add('active');
+      document.getElementById('btnPhaseInv').classList.remove('active');
+      document.getElementById('phaseResult').textContent = 'Normal phase — L+R in phase (0°)';
+    });
+    document.getElementById('btnPhaseInv').addEventListener('click', () => {
+      Audio.setPhase(true);
+      document.getElementById('btnPhaseInv').classList.add('active');
+      document.getElementById('btnPhaseNorm').classList.remove('active');
+      document.getElementById('phaseResult').textContent = 'Inverted phase — L+R out of phase (180°) — cancellation test';
+    });
+
+    /* ---- Keyboard shortcut: Space = play/stop ---- */
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space' && e.target.tagName !== 'INPUT') {
+        e.preventDefault();
+        document.getElementById('btnPlay').click();
+      }
+      if (e.code === 'Escape') {
+        document.getElementById('btnPanic').click();
+      }
+    });
+  }
+};
+</script>
+</body>
+</html>
